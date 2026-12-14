@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMBox2D3_Tools",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMBox2D3_Tools",
+  "parent":{"name":"GMBox2D3","path":"folders/GMBox2D3.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

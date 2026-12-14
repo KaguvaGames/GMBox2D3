@@ -1,0 +1,1431 @@
+[gml_api]
+module GMBox2D3;
+
+// GMBox2D3: Box2D v3 (MIT licence, Erin Catto) for GameMaker. Written by tools/make_spec.py: edit that, not this file.
+//
+// Units: positions, sizes and speeds are in PIXELS (and pixels per second); angles are GameMaker degrees
+// (counter-clockwise on screen, like image_angle); y points down. Each world has its own pixels-per-metre scale.
+// Mass is in kilograms and density in kilograms per square metre. Forces are kg * pixels / s^2 and impulses
+// kg * pixels / s, so impulse = mass * speed change, and force = mass * acceleration.
+//
+// Handles: worlds, bodies, shapes, chains, joints, contacts and characters are reals > 0 that stay unique: a handle of
+// something destroyed is never valid again. A function that creates something returns 0 when it fails. Functions that
+// change something return a Box2DError (Ok = 0). box2d_last_error() says what went wrong in the last call.
+//
+// Buffers: little-endian records, described at each read function. The functions return how many records they wrote.
+
+// Result of functions that change something, and of box2d_last_error_code()
+[global, bind = typed_gml]
+enum Box2DError : int32
+{
+    Ok = 0,
+    InvalidHandle = -1,     // not a handle of the right kind, or it was destroyed
+    InvalidArgument = -2,     // a value out of range (box2d_last_error() says which)
+    BufferTooSmall = -3,     // the results did not all fit: the buffer holds as many as fit
+    InvalidData = -4,     // not a snapshot / recording of this version
+    NotSupported = -5,     // this joint or shape has no such parameter
+    LimitReached = -6     // at most 128 worlds
+}
+
+// Kind of a handle (box2d_handle_kind)
+[global, bind = typed_gml]
+enum Box2DKind : int32
+{
+    None = 0,
+    World = 1,
+    Body = 2,
+    Shape = 3,
+    Joint = 4,
+    Chain = 5,
+    Contact = 6,
+    Character = 7
+}
+
+// Body types
+[global, bind = typed_gml]
+enum Box2DBodyType : int32
+{
+    Static = 0,     // never moves
+    Kinematic = 1,     // moved by its velocity; pushes dynamic bodies and is never pushed
+    Dynamic = 2     // moved by forces and collisions
+}
+
+// Shape types
+[global, bind = typed_gml]
+enum Box2DShapeType : int32
+{
+    Circle = 0,
+    Capsule = 1,
+    Segment = 2,
+    Polygon = 3,
+    ChainSegment = 4     // a segment of a chain
+}
+
+// Joint types
+[global, bind = typed_gml]
+enum Box2DJointType : int32
+{
+    Distance = 0,     // keeps two points at a distance; rigid, spring, rope (limit) or motor
+    Filter = 1,     // two bodies that never collide with each other
+    Motor = 2,     // drives the relative velocity and / or position of two bodies (also top-down friction)
+    Mover = 3,     // drives a dynamic character: x and y apart
+    Pogo = 4,     // a spring leg that holds a dynamic character above the ground
+    Prismatic = 5,     // a slider
+    Revolute = 6,     // a hinge
+    Weld = 7,     // glue, optionally springy
+    Wheel = 8     // a wheel with suspension
+}
+
+// How friction and bounce of two touching shapes combine (Box2DWorldParam.FrictionMix / RestitutionMix)
+[global, bind = typed_gml]
+enum Box2DMix : int32
+{
+    Default = 0,     // friction: geometric mean; restitution: the larger one
+    Minimum = 1,
+    Maximum = 2,
+    Average = 3,
+    Multiply = 4
+}
+
+// Event kinds; add them together to read several (box2d_world_read_events)
+[global, bind = typed_gml]
+enum Box2DEvent : int32
+{
+    ContactBegin = 1,     // two shapes started touching (a shape must have contact_events on)
+    ContactEnd = 2,     // two shapes stopped touching, or one was destroyed
+    ContactHit = 4,     // two shapes hit faster than HitEventThreshold (a shape must have hit_events on)
+    SensorBegin = 8,     // a shape entered a sensor (both need sensor_events on). a = sensor, b = visitor
+    SensorEnd = 16,     // a shape left a sensor, or one was destroyed
+    Joint = 32,     // a joint went over its force / torque threshold. a = joint
+    BodySleep = 64,     // a body fell asleep. a = body
+    All = 127
+}
+
+// What box2d_world_debug_build draws; add them together
+[global, bind = typed_gml]
+enum Box2DDebug : int32
+{
+    Shapes = 1,     // filled shapes with outlines
+    Outlines = 2,     // outlines only
+    Joints = 4,
+    JointExtras = 8,     // limits, motors
+    Bounds = 16,     // bounding boxes
+    Mass = 32,     // centres of mass
+    Contacts = 64,     // contact points
+    ContactNormals = 128,
+    ContactForces = 256,
+    FrictionForces = 512,
+    Islands = 1024,
+    Characters = 2048,     // character capsules and ground probes
+    Interpolated = 4096,     // draw shapes at their interpolated positions (box2d_world_update)
+    Standard = 6149     // Shapes + Joints + Characters + Interpolated
+}
+
+// box2d_world_get / box2d_world_set
+[global, bind = typed_gml]
+enum Box2DWorldParam : int32
+{
+    GravityX = 0,     // pixels / s^2
+    GravityY = 1,     // pixels / s^2
+    PixelsPerMetre = 2,     // read only
+    FixedHz = 3,     // steps per second of box2d_world_update. Default 60
+    SubSteps = 4,     // solver sub-steps of box2d_world_update. Default 4
+    MaxSteps = 5,     // most steps one box2d_world_update may run; time beyond that is dropped. Default 8
+    Alpha = 6,     // read only: 0-1, how far drawing is between the last two fixed steps
+    Steps = 7,     // read only: steps run since the world was made
+    Time = 8,     // read only: simulated seconds
+    Sleeping = 9,     // 0 / 1: bodies at rest may sleep
+    Continuous = 10,     // 0 / 1: fast bodies do not tunnel through static ones
+    WarmStarting = 11,     // 0 / 1: testing only
+    Simd = 12,     // SIMD width in use: 8 = AVX2, 4 = SSE2 / NEON / WASM SIMD, 1 = none. Set 4 to turn AVX2 off, 8 to allow it
+    Workers = 13,     // threads. 1 = the game thread only (always on HTML5)
+    RestitutionThreshold = 14,     // pixels / s: slower hits do not bounce
+    RestitutionIterations = 15,
+    RestitutionPropagation = 16,     // 0 / 1: experimental
+    HitEventThreshold = 17,     // pixels / s: slower hits make no ContactHit event
+    ContactHertz = 18,     // contact stiffness
+    ContactDamping = 19,     // contact damping ratio
+    ContactPushSpeed = 20,     // pixels / s: fastest overlap recovery
+    ContactRecycleDistance = 21,     // pixels
+    MaxLinearSpeed = 22,     // pixels / s
+    FrictionMix = 23,     // Box2DMix
+    RestitutionMix = 24,     // Box2DMix
+    BodyCount = 25,     // read only
+    AwakeBodyCount = 26,     // read only
+    ShapeCount = 27,     // read only
+    ContactCount = 28,     // read only
+    JointCount = 29,     // read only
+    IslandCount = 30,     // read only
+    ByteCount = 31,     // read only: memory in use
+    StepMs = 32     // read only: milliseconds the last step took inside Box2D
+}
+
+// box2d_body_get / box2d_body_set
+[global, bind = typed_gml]
+enum Box2DBodyParam : int32
+{
+    Type = 0,     // Box2DBodyType
+    User = 1,     // your own integer (an instance id or an array index). Default noone
+    LinearDamping = 2,
+    AngularDamping = 3,
+    GravityScale = 4,
+    Awake = 5,     // 0 / 1
+    Enabled = 6,     // 0 / 1: a disabled body does not move or collide
+    Bullet = 7,     // 0 / 1: also continuous against moving bodies
+    AllowSleep = 8,     // 0 / 1
+    SleepThreshold = 9,     // pixels / s
+    SafetyFactor = 10,     // continuous collision safety factor, 0.01 - 0.5
+    LockX = 11,     // 0 / 1: no movement along x
+    LockY = 12,     // 0 / 1
+    LockAngle = 13,     // 0 / 1: fixed rotation
+    ContactRecycling = 14,     // 0 / 1: turn off for characters that snag on ghost collisions
+    ContactEvents = 15,     // write only: sets contact_events of every shape
+    HitEvents = 16,     // write only: sets hit_events of every shape
+    Mass = 17,     // read only: kg
+    Inertia = 18,     // read only: kg * pixels^2, about the centre of mass
+    CenterX = 19,     // read only: centre of mass in the world
+    CenterY = 20,     // read only
+    LocalCenterX = 21,     // read only: centre of mass from the origin, unrotated
+    LocalCenterY = 22,     // read only
+    MinExtent = 23,     // read only: pixels
+    MaxExtent = 24,     // read only: pixels
+    World = 25,     // read only: world handle
+    ShapeCount = 26,     // read only
+    JointCount = 27,     // read only
+    ContactCapacity = 28     // read only: the most contacts box2d_body_read_contacts can return now
+}
+
+// box2d_shape_get / box2d_shape_set
+[global, bind = typed_gml]
+enum Box2DShapeParam : int32
+{
+    Type = 0,     // read only: Box2DShapeType
+    Body = 1,     // read only: body handle
+    Chain = 2,     // read only: chain handle, 0 = none
+    Sensor = 3,     // read only: 1 for a sensor
+    User = 4,     // your own integer. Default noone
+    Density = 5,     // kg / m^2; also updates the mass of the body
+    Friction = 6,
+    Restitution = 7,     // bounce
+    RollingResistance = 8,
+    TangentSpeed = 9,     // pixels / s: conveyor belt
+    Material = 10,     // your own material number
+    Color = 11,     // GameMaker colour for the debug drawing, -1 = automatic
+    Category = 12,     // category bits
+    Mask = 13,     // mask bits, -1 = everything
+    Group = 14,     // same negative group: never collide; same positive group: always
+    ContactEvents = 15,     // 0 / 1
+    HitEvents = 16,     // 0 / 1
+    SensorEvents = 17     // 0 / 1
+}
+
+// box2d_joint_get / box2d_joint_set. NotSupported when the joint type has no such parameter
+[global, bind = typed_gml]
+enum Box2DJointParam : int32
+{
+    Type = 0,     // read only: Box2DJointType
+    BodyA = 1,     // read only
+    BodyB = 2,     // read only
+    User = 3,     // your own integer. Default noone
+    CollideConnected = 4,     // 0 / 1
+    ForceThreshold = 5,     // kg * pixels / s^2: more makes a Joint event
+    TorqueThreshold = 6,     // kg * pixels^2 / s^2
+    ConstraintHertz = 7,
+    ConstraintDamping = 8,
+    ForceX = 9,     // read only: force the joint applies now
+    ForceY = 10,     // read only
+    Torque = 11,     // read only
+    LinearSeparation = 12,     // read only: pixels the joint is pulled apart
+    AngularSeparation = 13,     // read only: degrees
+    EnableSpring = 14,     // 0 / 1. Distance, prismatic, revolute, wheel
+    SpringHertz = 15,     // Distance, prismatic, revolute, wheel, pogo
+    SpringDamping = 16,     // damping ratio: 0 = none, 1 = no bounce
+    EnableLimit = 17,     // 0 / 1. Distance, prismatic, revolute, wheel
+    LowerLimit = 18,     // pixels, or degrees for a revolute joint
+    UpperLimit = 19,     // pixels or degrees
+    EnableMotor = 20,     // 0 / 1. Distance, prismatic, revolute, wheel
+    MotorSpeed = 21,     // pixels / s, or degrees / s (revolute, wheel)
+    MaxMotorForce = 22,     // Distance, prismatic
+    MaxMotorTorque = 23,     // Revolute, wheel
+    MotorForce = 24,     // read only. Distance, prismatic
+    MotorTorque = 25,     // read only. Revolute, wheel
+    Length = 26,     // rest length, pixels. Distance, pogo
+    CurrentLength = 27,     // read only. Distance, pogo
+    MinSpringForce = 28,     // Distance: most tension, as a negative force
+    MaxSpringForce = 29,     // Distance: most compression. Motor: spring force
+    SpringForce = 30,     // read only. Distance
+    Target = 31,     // where the spring pulls: pixels (prismatic) or degrees (revolute)
+    Translation = 32,     // read only: pixels along the axis. Prismatic
+    Speed = 33,     // read only: pixels / s or degrees / s. Prismatic, revolute, pogo
+    Angle = 34,     // read only: degrees. Revolute
+    VelocityX = 35,     // Motor, mover: target velocity, pixels / s
+    VelocityY = 36,
+    AngularVelocity = 37,     // Motor: degrees / s
+    MaxForceX = 38,     // Mover; motor: the force limit
+    MaxForceY = 39,     // Mover
+    MaxTorque = 40,     // Motor
+    LinearHertz = 41,     // Weld, motor: 0 = rigid
+    LinearDamping = 42,     // Weld, motor
+    AngularHertz = 43,     // Weld, motor: 0 = rigid
+    AngularDamping = 44,     // Weld, motor
+    MaxSpringTorque = 45,     // Motor
+    Impulse = 46     // read only. Pogo
+}
+
+// box2d_character_get / box2d_character_set
+[global, bind = typed_gml]
+enum Box2DCharacterParam : int32
+{
+    X = 0,     // centre of the capsule
+    Y = 1,
+    RenderX = 2,     // read only: interpolated for drawing
+    RenderY = 3,     // read only
+    VelocityX = 4,     // pixels / s
+    VelocityY = 5,
+    OnGround = 6,     // read only: 0 / 1
+    GroundBody = 7,     // read only: body handle under the character, 0 = none
+    GroundNormalX = 8,     // read only
+    GroundNormalY = 9,     // read only
+    WallLeft = 10,     // read only: 0 / 1: touching a wall on its left
+    WallRight = 11,     // read only
+    Ceiling = 12,     // read only
+    MaxSpeed = 13,
+    JumpSpeed = 14,
+    Accelerate = 15,
+    Friction = 16,
+    StopSpeed = 17,
+    AirSteer = 18,
+    Gravity = 19,     // pixels / s^2
+    MaxFallSpeed = 20,
+    StepHeight = 21,
+    MaxSlope = 22,     // degrees
+    PushForce = 23,
+    CoyoteTime = 24,     // seconds
+    JumpBuffer = 25,     // seconds
+    Category = 26,
+    Mask = 27,
+    Radius = 28,     // read only
+    Height = 29     // read only
+}
+
+// box2d_world_create_def(def): every field is optional
+[global]
+class `[[Box2DWorldDef]]` prototype Object
+{
+    // pixels / s^2. Default 0
+    [field, type_hint = `real?`]
+    property gravity_x : gmval { get; set; }
+    // Default 10 * pixels_per_metre
+    [field, type_hint = `real?`]
+    property gravity_y : gmval { get; set; }
+    // Default 32. Keep moving things between 0.1 and 10 metres
+    [field, type_hint = `real?`]
+    property pixels_per_metre : gmval { get; set; }
+    // steps per second of box2d_world_update. Default 60
+    [field, type_hint = `real?`]
+    property fixed_hz : gmval { get; set; }
+    // Default 4
+    [field, type_hint = `int32?`]
+    property sub_steps : gmval { get; set; }
+    // Default 8
+    [field, type_hint = `int32?`]
+    property max_steps : gmval { get; set; }
+    // threads. Default 1 (always 1 on HTML5). Use about the number of performance cores, at most 32
+    [field, type_hint = `int32?`]
+    property workers : gmval { get; set; }
+    // Default true
+    [field, type_hint = `bool?`]
+    property sleeping : gmval { get; set; }
+    // Default true
+    [field, type_hint = `bool?`]
+    property continuous : gmval { get; set; }
+    // pixels / s. Default 1 metre / s
+    [field, type_hint = `real?`]
+    property restitution_threshold : gmval { get; set; }
+    // pixels / s. Default 1 metre / s
+    [field, type_hint = `real?`]
+    property hit_event_threshold : gmval { get; set; }
+    // Default 30
+    [field, type_hint = `real?`]
+    property contact_hertz : gmval { get; set; }
+    // Default 10
+    [field, type_hint = `real?`]
+    property contact_damping : gmval { get; set; }
+    // pixels / s. Default 3 metres / s
+    [field, type_hint = `real?`]
+    property contact_push_speed : gmval { get; set; }
+    // pixels / s. Default 400 metres / s
+    [field, type_hint = `real?`]
+    property max_linear_speed : gmval { get; set; }
+    // room to reserve up front
+    [field, type_hint = `int32?`]
+    property body_capacity : gmval { get; set; }
+    [field, type_hint = `int32?`]
+    property shape_capacity : gmval { get; set; }
+    [field, type_hint = `int32?`]
+    property contact_capacity : gmval { get; set; }
+}
+
+// box2d_body_create_def(world, def): every field is optional
+[global]
+class `[[Box2DBodyDef]]` prototype Object
+{
+    // Box2DBodyType. Default Static
+    [field, type_hint = `int32?`]
+    property type : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property y : gmval { get; set; }
+    // degrees
+    [field, type_hint = `real?`]
+    property angle : gmval { get; set; }
+    // pixels / s
+    [field, type_hint = `real?`]
+    property velocity_x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property velocity_y : gmval { get; set; }
+    // degrees / s, counter-clockwise
+    [field, type_hint = `real?`]
+    property angular_velocity : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property linear_damping : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property angular_damping : gmval { get; set; }
+    // Default 1
+    [field, type_hint = `real?`]
+    property gravity_scale : gmval { get; set; }
+    // pixels / s
+    [field, type_hint = `real?`]
+    property sleep_threshold : gmval { get; set; }
+    // Default true
+    [field, type_hint = `bool?`]
+    property allow_sleep : gmval { get; set; }
+    // Default true
+    [field, type_hint = `bool?`]
+    property awake : gmval { get; set; }
+    // Default true
+    [field, type_hint = `bool?`]
+    property enabled : gmval { get; set; }
+    // continuous against moving bodies too
+    [field, type_hint = `bool?`]
+    property bullet : gmval { get; set; }
+    [field, type_hint = `bool?`]
+    property lock_x : gmval { get; set; }
+    [field, type_hint = `bool?`]
+    property lock_y : gmval { get; set; }
+    // fixed rotation
+    [field, type_hint = `bool?`]
+    property lock_angle : gmval { get; set; }
+    // no limit on spin: round things only, such as wheels
+    [field, type_hint = `bool?`]
+    property allow_fast_rotation : gmval { get; set; }
+    // Default true
+    [field, type_hint = `bool?`]
+    property contact_recycling : gmval { get; set; }
+    // your own integer. Default noone
+    [field, type_hint = `int32?`]
+    property user : gmval { get; set; }
+    // for debugging, at most 10 characters
+    [field, type_hint = `string?`]
+    property name : gmval { get; set; }
+}
+
+// box2d_shape_def_create(def): every field is optional. One definition serves any number of shapes
+[global]
+class `[[Box2DShapeDef]]` prototype Object
+{
+    // kg / m^2. Default 1
+    [field, type_hint = `real?`]
+    property density : gmval { get; set; }
+    // Default 0.6
+    [field, type_hint = `real?`]
+    property friction : gmval { get; set; }
+    // bounce, 0 - 1. Default 0
+    [field, type_hint = `real?`]
+    property restitution : gmval { get; set; }
+    // 0 - 1
+    [field, type_hint = `real?`]
+    property rolling_resistance : gmval { get; set; }
+    // pixels / s: conveyor belt
+    [field, type_hint = `real?`]
+    property tangent_speed : gmval { get; set; }
+    // your own material number
+    [field, type_hint = `real?`]
+    property material : gmval { get; set; }
+    // GameMaker colour for the debug drawing
+    [field, type_hint = `real?`]
+    property color : gmval { get; set; }
+    // category bits. Default 1
+    [field, type_hint = `real?`]
+    property category : gmval { get; set; }
+    // bits it collides with. Default -1 (everything)
+    [field, type_hint = `real?`]
+    property mask : gmval { get; set; }
+    // same negative number: never collide; same positive number: always
+    [field, type_hint = `int32?`]
+    property group : gmval { get; set; }
+    // reports overlaps and never pushes
+    [field, type_hint = `bool?`]
+    property sensor : gmval { get; set; }
+    // both the sensor and the visitor need it. Default: true for sensors, false for the rest
+    [field, type_hint = `bool?`]
+    property sensor_events : gmval { get; set; }
+    // ContactBegin / ContactEnd. Default false
+    [field, type_hint = `bool?`]
+    property contact_events : gmval { get; set; }
+    // ContactHit. Default false
+    [field, type_hint = `bool?`]
+    property hit_events : gmval { get; set; }
+    // static shapes: look for contacts right away. Default true
+    [field, type_hint = `bool?`]
+    property contact_creation : gmval { get; set; }
+    // Default true; with false call box2d_body_update_mass after the last shape
+    [field, type_hint = `bool?`]
+    property update_mass : gmval { get; set; }
+    // your own integer. Default noone
+    [field, type_hint = `int32?`]
+    property user : gmval { get; set; }
+}
+
+// box2d_joint_create_def(def): type, body_a and body_b are needed, the rest is optional and depends on the type
+[global]
+class `[[Box2DJointDef]]` prototype Object
+{
+    // Box2DJointType
+    [field, type_hint = `int32?`]
+    property type : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property body_a : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property body_b : gmval { get; set; }
+    // world anchor for both bodies. Leave it out to use the local frames below
+    [field, type_hint = `real?`]
+    property x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property y : gmval { get; set; }
+    // distance and pogo joints: world anchor on body B
+    [field, type_hint = `real?`]
+    property x2 : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property y2 : gmval { get; set; }
+    // prismatic and wheel: direction of the axis in degrees. Default 0
+    [field, type_hint = `real?`]
+    property axis : gmval { get; set; }
+    // anchor on body A from its origin, unrotated, pixels
+    [field, type_hint = `real?`]
+    property local_ax : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property local_ay : gmval { get; set; }
+    // degrees
+    [field, type_hint = `real?`]
+    property local_a_angle : gmval { get; set; }
+    // anchor on body B
+    [field, type_hint = `real?`]
+    property local_bx : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property local_by : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property local_b_angle : gmval { get; set; }
+    // Default false
+    [field, type_hint = `bool?`]
+    property collide_connected : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property force_threshold : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property torque_threshold : gmval { get; set; }
+    // default: true when you give any spring value
+    [field, type_hint = `bool?`]
+    property enable_spring : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property spring_hertz : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property spring_damping : gmval { get; set; }
+    // default: true when you give a limit
+    [field, type_hint = `bool?`]
+    property enable_limit : gmval { get; set; }
+    // pixels or degrees
+    [field, type_hint = `real?`]
+    property lower_limit : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property upper_limit : gmval { get; set; }
+    // default: true when you give any motor value
+    [field, type_hint = `bool?`]
+    property enable_motor : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property motor_speed : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property max_motor_force : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property max_motor_torque : gmval { get; set; }
+    // distance: rest length (default: the distance now). pogo: leg length
+    [field, type_hint = `real?`]
+    property length : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property min_spring_force : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property max_spring_force : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property target : gmval { get; set; }
+    // motor, mover
+    [field, type_hint = `real?`]
+    property velocity_x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property velocity_y : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property angular_velocity : gmval { get; set; }
+    // mover; motor: the force limit
+    [field, type_hint = `real?`]
+    property max_force_x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property max_force_y : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property max_torque : gmval { get; set; }
+    // weld, motor
+    [field, type_hint = `real?`]
+    property linear_hertz : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property linear_damping : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property angular_hertz : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property angular_damping : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property max_spring_torque : gmval { get; set; }
+    // pogo: ground normal
+    [field, type_hint = `real?`]
+    property normal_x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property normal_y : gmval { get; set; }
+    // pogo
+    [field, type_hint = `real?`]
+    property max_tension : gmval { get; set; }
+    // pogo
+    [field, type_hint = `real?`]
+    property max_compression : gmval { get; set; }
+    // pogo: warm start
+    [field, type_hint = `real?`]
+    property impulse : gmval { get; set; }
+    // pogo: warm start
+    [field, type_hint = `real?`]
+    property pogo_speed : gmval { get; set; }
+    // your own integer. Default noone
+    [field, type_hint = `int32?`]
+    property user : gmval { get; set; }
+}
+
+// box2d_character_create(world, def): every field is optional. Distances in pixels
+[global]
+class `[[Box2DCharacterDef]]` prototype Object
+{
+    // centre of the capsule
+    [field, type_hint = `real?`]
+    property x : gmval { get; set; }
+    [field, type_hint = `real?`]
+    property y : gmval { get; set; }
+    // Default 0.3 metres
+    [field, type_hint = `real?`]
+    property radius : gmval { get; set; }
+    // whole capsule. Default 1.6 metres
+    [field, type_hint = `real?`]
+    property height : gmval { get; set; }
+    // Default 6 metres / s
+    [field, type_hint = `real?`]
+    property max_speed : gmval { get; set; }
+    // Default 10 metres / s
+    [field, type_hint = `real?`]
+    property jump_speed : gmval { get; set; }
+    // Default 20
+    [field, type_hint = `real?`]
+    property accelerate : gmval { get; set; }
+    // ground friction, 1 / s. Default 8
+    [field, type_hint = `real?`]
+    property friction : gmval { get; set; }
+    // Default 3 metres / s
+    [field, type_hint = `real?`]
+    property stop_speed : gmval { get; set; }
+    // 0 - 1. Default 0.2
+    [field, type_hint = `real?`]
+    property air_steer : gmval { get; set; }
+    // Default 30 metres / s^2
+    [field, type_hint = `real?`]
+    property gravity : gmval { get; set; }
+    // Default 25 metres / s
+    [field, type_hint = `real?`]
+    property max_fall_speed : gmval { get; set; }
+    // steps it climbs; the capsule floats this far above the ground. Default 0.4 metres
+    [field, type_hint = `real?`]
+    property step_height : gmval { get; set; }
+    // steepest ground in degrees. Default 45
+    [field, type_hint = `real?`]
+    property max_slope : gmval { get; set; }
+    // push dynamic bodies it walks into. Default true
+    [field, type_hint = `bool?`]
+    property push : gmval { get; set; }
+    // weight on the ground body, kg * pixels / s^2. Default 50 newtons
+    [field, type_hint = `real?`]
+    property push_force : gmval { get; set; }
+    // seconds it can still jump after leaving the ground. Default 0.08
+    [field, type_hint = `real?`]
+    property coyote_time : gmval { get; set; }
+    // seconds a jump press is kept. Default 0.1
+    [field, type_hint = `real?`]
+    property jump_buffer : gmval { get; set; }
+    // Default 1
+    [field, type_hint = `real?`]
+    property category : gmval { get; set; }
+    // Default -1
+    [field, type_hint = `real?`]
+    property mask : gmval { get; set; }
+}
+
+// Closest hit of a ray. hit is false when there was none (the rest is then 0)
+[global]
+class `[[Box2DHit]]` prototype Object
+{
+    [field] property hit : bool { get; set; }
+    [field] property shape : real { get; set; }
+    [field] property body : real { get; set; }
+    // the user value of the body
+    [field] property user : int32 { get; set; }
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    [field] property normal_x : real { get; set; }
+    [field] property normal_y : real { get; set; }
+    // 0 = start, 1 = end
+    [field] property fraction : real { get; set; }
+}
+
+// A point or a vector
+[global]
+class `[[Box2DVec2]]` prototype Object
+{
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+}
+
+// A bounding box
+[global]
+class `[[Box2DRect]]` prototype Object
+{
+    [field] property x1 : real { get; set; }
+    [field] property y1 : real { get; set; }
+    [field] property x2 : real { get; set; }
+    [field] property y2 : real { get; set; }
+}
+
+// box2d_replay_get_info
+[global]
+class `[[Box2DReplayInfo]]` prototype Object
+{
+    // world handle to draw or query
+    [field] property world : real { get; set; }
+    [field] property frame : int32 { get; set; }
+    [field] property frame_count : int32 { get; set; }
+    [field] property at_end : bool { get; set; }
+    // true when the replay no longer matches the recording
+    [field] property diverged : bool { get; set; }
+    // -1 = never
+    [field] property diverge_frame : int32 { get; set; }
+    // seconds
+    [field] property time_step : real { get; set; }
+}
+
+// Milliseconds of the last step (box2d_world_get_profile)
+[global]
+class `[[Box2DProfile]]` prototype Object
+{
+    [field] property step : real { get; set; }
+    [field] property pairs : real { get; set; }
+    [field] property collide : real { get; set; }
+    [field] property solve : real { get; set; }
+    [field] property solver_setup : real { get; set; }
+    [field] property constraints : real { get; set; }
+    [field] property prepare_constraints : real { get; set; }
+    [field] property integrate_velocities : real { get; set; }
+    [field] property warm_start : real { get; set; }
+    [field] property solve_impulses : real { get; set; }
+    [field] property integrate_positions : real { get; set; }
+    [field] property relax_impulses : real { get; set; }
+    [field] property restitution : real { get; set; }
+    [field] property store_impulses : real { get; set; }
+    [field] property split_islands : real { get; set; }
+    [field] property transforms : real { get; set; }
+    [field] property sensor_hits : real { get; set; }
+    [field] property joint_events : real { get; set; }
+    [field] property hit_events : real { get; set; }
+    [field] property refit : real { get; set; }
+    [field] property bullets : real { get; set; }
+    [field] property sleep_islands : real { get; set; }
+    [field] property sensors : real { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// General
+// ---------------------------------------------------------------------------------------------------------------------
+
+// "GMBox2D3 1.0.0 (Box2D 3.2.0)"
+[global, bind = typed_gml]
+function box2d_get_version() : string;
+
+// Box2DError of the last call (Ok when it worked)
+[global, bind = typed_gml]
+function box2d_last_error_code() : int32;
+
+// Message of the last call that failed ("" after a call that worked)
+[global, bind = typed_gml]
+function box2d_last_error() : string;
+
+// true while `handle` is a live world, body, shape, joint, chain, contact or character
+[global, bind = typed_gml]
+function box2d_is_valid(handle : real) : bool;
+
+// Box2DKind of a handle (it may be destroyed already)
+[global, bind = typed_gml]
+function box2d_handle_kind(handle : real) : int32;
+
+// Destroys every world, definition and replay. Also runs by itself when the game ends
+[global, finish_fn, bind = typed_gml]
+function box2d_destroy_all() : unit;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Worlds
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Makes a world. Gravity in pixels / s^2: box2d_world_create(0, 320, 32) is 10 m / s^2 at 32 pixels per metre. 0 = failed
+[global, bind = typed_gml]
+function box2d_world_create(gravity_x : real, gravity_y : real, pixels_per_metre : real) : real;
+
+// Makes a world from a Box2DWorldDef
+[global, bind = typed_gml]
+function box2d_world_create_def([type_hint = `Box2DWorldDef`] def : gmval) : real;
+
+// Destroys a world and everything in it
+[global, bind = typed_gml]
+function box2d_world_destroy(world : real) : int32;
+
+// Box2DWorldParam value
+[global, bind = typed_gml]
+function box2d_world_get(world : real, param : int32) : real;
+
+// Sets a Box2DWorldParam value
+[global, bind = typed_gml]
+function box2d_world_set(world : real, param : int32, value : real) : int32;
+
+// One step of exactly `seconds`, for games that run their own fixed steps. Most games want box2d_world_update
+[global, bind = typed_gml]
+function box2d_world_step(world : real, seconds : real, sub_steps : int32) : int32;
+
+// Advances the world by real time (delta_time / 1000000) in fixed steps of 1 / FixedHz: the simulation plays the same at 30, 60 and
+// 120 fps. Returns the steps run (0 is normal at high frame rates). Positions read afterwards are interpolated for smooth drawing
+[global, bind = typed_gml]
+function box2d_world_update(world : real, seconds : real) : int32;
+
+// For forces and game logic per fixed step: returns the steps to run now; call box2d_world_update_step that many times
+[global, bind = typed_gml]
+function box2d_world_update_begin(world : real, seconds : real) : int32;
+
+// Runs one fixed step of box2d_world_update_begin
+[global, bind = typed_gml]
+function box2d_world_update_step(world : real) : int32;
+
+// How many records box2d_world_read_moves writes now
+[global, bind = typed_gml]
+function box2d_world_count_moves(world : real) : int32;
+
+// Every body that moved since the last step or update, in one call. 16 bytes each: s32 user (Box2DBodyParam.User), f32 x, f32 y,
+// f32 angle (degrees). Interpolated after box2d_world_update. Returns how many
+[global, bind = typed_gml]
+function box2d_world_read_moves(world : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// The same with more: 32 bytes each: s32 user, f32 x, f32 y, f32 angle, f64 body, f32 velocity x, f32 velocity y
+[global, bind = typed_gml]
+function box2d_world_read_moves_ext(world : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// How many events of these Box2DEvent kinds the last step or update made
+[global, bind = typed_gml]
+function box2d_world_count_events(world : real, kinds : int32) : int32;
+
+// Events of the last step (or of every step of the last update), in order. 64 bytes each: s32 kind (Box2DEvent), s32 step (within the
+// update), f64 a, f64 b (shapes; the joint or the body for Joint / BodySleep), f64 contact, s32 user a, s32 user b (of the bodies),
+// f32 x, f32 y, f32 normal x, f32 normal y, f32 speed (ContactBegin and ContactHit: where, from a to b, how fast), s32 0. Shapes of end events may be destroyed already
+[global, bind = typed_gml]
+function box2d_world_read_events(world : real, kinds : int32, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Pushes dynamic bodies away from a point (negative impulse: pulls them in). The impulse is per pixel of outline facing the blast and
+// fades to 0 over `falloff` pixels beyond the radius. mask -1 = everything
+[global, bind = typed_gml]
+function box2d_world_explode(world : real, x : real, y : real, radius : real, falloff : real, impulse_per_length : real, mask : real) : int32;
+
+// Box around every shape of the world
+[global, bind = typed_gml, type_hint = `Box2DRect`]
+function box2d_world_get_bounds(world : real) : gmval;
+
+// Where the time of the last step went
+[global, bind = typed_gml, type_hint = `Box2DProfile`]
+function box2d_world_get_profile(world : real) : gmval;
+
+// Hash of the whole simulation state, 16 hex digits. Equal hashes on two machines mean equal simulations
+[global, bind = typed_gml]
+function box2d_world_get_hash(world : real) : string;
+
+// Rebuilds the static tree after big changes to static bodies
+[global, bind = typed_gml]
+function box2d_world_rebuild_static_tree(world : real) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Queries. category / mask: bits of the query and the categories it may hit (-1 = everything).
+// Rays and casts pass through sensors; overlap queries find them
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Closest hit of a ray from (x1, y1) to (x2, y2)
+[global, bind = typed_gml, type_hint = `Box2DHit`]
+function box2d_world_cast_ray(world : real, x1 : real, y1 : real, x2 : real, y2 : real, category : real, mask : real) : gmval;
+
+// Every hit of a ray, nearest first. Hit records are 32 bytes: f64 shape, f32 x, f32 y, f32 normal x, f32 normal y, f32 fraction, s32 user (of the body)
+[global, bind = typed_gml]
+function box2d_world_cast_ray_all(world : real, x1 : real, y1 : real, x2 : real, y2 : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Many rays in one call. Each ray is 16 bytes: f32 x1, y1, x2, y2. Writes one hit record per ray (shape 0 = no hit) and returns how many
+// rays hit
+[global, bind = typed_gml]
+function box2d_world_cast_rays(world : real, [type_hint = buffer] rays : gmval, rays_offset : int32, count : int32, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Moves a circle by (dx, dy) and returns every hit, nearest first, as hit records
+[global, bind = typed_gml]
+function box2d_world_cast_circle(world : real, x : real, y : real, radius : real, dx : real, dy : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// The same with a capsule
+[global, bind = typed_gml]
+function box2d_world_cast_capsule(world : real, x1 : real, y1 : real, x2 : real, y2 : real, radius : real, dx : real, dy : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// The same with a box centred at (x, y)
+[global, bind = typed_gml]
+function box2d_world_cast_box(world : real, x : real, y : real, width : real, height : real, angle : real, dx : real, dy : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// The same with a convex polygon: up to 8 points of f32 x, y in the world, rounded by radius
+[global, bind = typed_gml]
+function box2d_world_cast_polygon(world : real, [type_hint = buffer] points : gmval, points_offset : int32, count : int32, radius : real, dx : real, dy : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Every shape at a point. Overlap records are 16 bytes: f64 shape, s32 user (of the body), s32 0
+[global, bind = typed_gml]
+function box2d_world_overlap_point(world : real, x : real, y : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Every shape whose bounding box touches a rectangle (fast, may include near misses)
+[global, bind = typed_gml]
+function box2d_world_overlap_rect(world : real, x1 : real, y1 : real, x2 : real, y2 : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Every shape that touches a circle
+[global, bind = typed_gml]
+function box2d_world_overlap_circle(world : real, x : real, y : real, radius : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Every shape that touches a capsule
+[global, bind = typed_gml]
+function box2d_world_overlap_capsule(world : real, x1 : real, y1 : real, x2 : real, y2 : real, radius : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Every shape that touches a rotated box centred at (x, y)
+[global, bind = typed_gml]
+function box2d_world_overlap_box(world : real, x : real, y : real, width : real, height : real, angle : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Every shape that touches a convex polygon
+[global, bind = typed_gml]
+function box2d_world_overlap_polygon(world : real, [type_hint = buffer] points : gmval, points_offset : int32, count : int32, radius : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Builds coloured triangles and lines of everything inside a rectangle (your camera). flags: Box2DDebug. Returns the triangle vertices.
+// box2d_world_draw in GMBox2D3_Tools does all of it
+[global, bind = typed_gml]
+function box2d_world_debug_build(world : real, flags : int32, x1 : real, y1 : real, x2 : real, y2 : real) : int32;
+
+// Line vertices of the last box2d_world_debug_build
+[global, bind = typed_gml]
+function box2d_debug_count_lines() : int32;
+
+// The triangle vertices, 12 bytes each: f32 x, f32 y, u32 colour (a vertex format of position + colour)
+[global, bind = typed_gml]
+function box2d_debug_read_triangles([type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// The line vertices, same format
+[global, bind = typed_gml]
+function box2d_debug_read_lines([type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Gives a body a textured rectangle for box2d_world_read_quads: size and origin in pixels, texture coordinates, GameMaker colour.
+// box2d_body_set_sprite in GMBox2D3_Tools fills it from a sprite
+[global, bind = typed_gml]
+function box2d_body_set_quad(body : real, width : real, height : real, origin_x : real, origin_y : real, u1 : real, v1 : real, u2 : real, v2 : real, color : real, alpha : real) : int32;
+
+// Takes the rectangle away
+[global, bind = typed_gml]
+function box2d_body_clear_quad(body : real) : int32;
+
+// How many bodies have a rectangle
+[global, bind = typed_gml]
+function box2d_world_count_quads(world : real) : int32;
+
+// Vertices of every rectangle near the given one (your camera), at its interpolated position: the whole world in one vertex_submit.
+// 6 vertices of 24 bytes each: f32 x, y, depth, u32 colour, f32 u, v (position 3D + colour + texcoord). Returns the vertices written
+[global, bind = typed_gml]
+function box2d_world_read_quads(world : real, [type_hint = buffer] buffer : gmval, offset : int32, depth : real, x1 : real, y1 : real, x2 : real, y2 : real) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Snapshots and recordings
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Bytes box2d_world_snapshot_save needs
+[global, bind = typed_gml]
+function box2d_world_snapshot_size(world : real) : int32;
+
+// Saves the whole simulation state (for rollback, undo or save games). Returns the bytes written. Snapshots only load in the same version
+[global, bind = typed_gml]
+function box2d_world_snapshot_save(world : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Puts a world back to a snapshot. Handles, user values and characters of that moment are valid again
+[global, bind = typed_gml]
+function box2d_world_snapshot_restore(world : real, [type_hint = buffer] buffer : gmval, offset : int32, size : int32) : int32;
+
+// Makes a new world from a snapshot, with new handles
+[global, bind = typed_gml]
+function box2d_world_create_from_snapshot([type_hint = buffer] buffer : gmval, offset : int32, size : int32) : real;
+
+// Starts recording every call and step, for box2d_replay_* or the samples app of Box2D. A recording of a 64-bit device only replays on 64-bit devices, one of a browser only in browsers and on 32-bit devices
+[global, bind = typed_gml]
+function box2d_world_record_start(world : real) : int32;
+
+// Stops and returns the size of the recording in bytes
+[global, bind = typed_gml]
+function box2d_world_record_stop(world : real) : int32;
+
+// Copies the recording into a buffer. Returns the bytes written
+[global, bind = typed_gml]
+function box2d_world_record_save(world : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Opens a recording. Returns a replay number, 0 = failed
+[global, bind = typed_gml]
+function box2d_replay_create([type_hint = buffer] buffer : gmval, offset : int32, size : int32, pixels_per_metre : real) : int32;
+
+// Plays one step. false at the end
+[global, bind = typed_gml]
+function box2d_replay_step(replay : int32) : bool;
+
+// Goes to a step
+[global, bind = typed_gml]
+function box2d_replay_seek(replay : int32, frame : int32) : int32;
+
+// Where it is, and the world to draw
+[global, bind = typed_gml, type_hint = `Box2DReplayInfo`]
+function box2d_replay_get_info(replay : int32) : gmval;
+
+// Closes a replay and its world
+[global, bind = typed_gml]
+function box2d_replay_destroy(replay : int32) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Bodies
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Makes a body (Box2DBodyType) without shapes. 0 = failed
+[global, bind = typed_gml]
+function box2d_body_create(world : real, type : int32, x : real, y : real, angle : real) : real;
+
+// Makes a body from a Box2DBodyDef
+[global, bind = typed_gml]
+function box2d_body_create_def(world : real, [type_hint = `Box2DBodyDef`] def : gmval) : real;
+
+// Destroys a body with its shapes and joints
+[global, bind = typed_gml]
+function box2d_body_destroy(body : real) : int32;
+
+// Box2DBodyParam value
+[global, bind = typed_gml]
+function box2d_body_get(body : real, param : int32) : real;
+
+// Sets a Box2DBodyParam value
+[global, bind = typed_gml]
+function box2d_body_set(body : real, param : int32, value : real) : int32;
+
+// Position of the origin of the body, pixels
+[global, bind = typed_gml]
+function box2d_body_get_x(body : real) : real;
+
+// Position of the origin of the body, pixels
+[global, bind = typed_gml]
+function box2d_body_get_y(body : real) : real;
+
+// Angle in degrees, counter-clockwise like image_angle (-180 - 180)
+[global, bind = typed_gml]
+function box2d_body_get_angle(body : real) : real;
+
+// Pixels / s
+[global, bind = typed_gml]
+function box2d_body_get_velocity_x(body : real) : real;
+
+// Pixels / s
+[global, bind = typed_gml]
+function box2d_body_get_velocity_y(body : real) : real;
+
+// Degrees / s, counter-clockwise
+[global, bind = typed_gml]
+function box2d_body_get_angular_velocity(body : real) : real;
+
+// Teleports a body. Make bodies where they belong instead: teleporting is slow
+[global, bind = typed_gml]
+function box2d_body_set_transform(body : real, x : real, y : real, angle : real) : int32;
+
+// Sets the velocity that takes a body there in `seconds` (the length of a step): the way to move platforms
+[global, bind = typed_gml]
+function box2d_body_set_target(body : real, x : real, y : real, angle : real, seconds : real, wake : bool) : int32;
+
+// Pixels / s
+[global, bind = typed_gml]
+function box2d_body_set_velocity(body : real, velocity_x : real, velocity_y : real) : int32;
+
+// Degrees / s, counter-clockwise
+[global, bind = typed_gml]
+function box2d_body_set_angular_velocity(body : real, degrees : real) : int32;
+
+// Force at a world point for the next step: kg * pixels / s^2
+[global, bind = typed_gml]
+function box2d_body_apply_force(body : real, force_x : real, force_y : real, x : real, y : real, wake : bool) : int32;
+
+// Force at the centre of mass
+[global, bind = typed_gml]
+function box2d_body_apply_force_center(body : real, force_x : real, force_y : real, wake : bool) : int32;
+
+// kg * pixels^2 / s^2 (inertia * radians / s^2), counter-clockwise
+[global, bind = typed_gml]
+function box2d_body_apply_torque(body : real, torque : real, wake : bool) : int32;
+
+// Impulse at a world point: kg * pixels / s, so mass * speed
+[global, bind = typed_gml]
+function box2d_body_apply_impulse(body : real, impulse_x : real, impulse_y : real, x : real, y : real, wake : bool) : int32;
+
+// Impulse at the centre of mass
+[global, bind = typed_gml]
+function box2d_body_apply_impulse_center(body : real, impulse_x : real, impulse_y : real, wake : bool) : int32;
+
+// kg * pixels^2 / s (inertia * radians / s), counter-clockwise
+[global, bind = typed_gml]
+function box2d_body_apply_angular_impulse(body : real, impulse : real, wake : bool) : int32;
+
+// Drops the forces and torque applied since the last step
+[global, bind = typed_gml]
+function box2d_body_clear_forces(body : real) : int32;
+
+// Overrides the mass that comes from the shapes: kg, centre from the origin, kg * pixels^2 about that centre
+[global, bind = typed_gml]
+function box2d_body_set_mass(body : real, mass : real, center_x : real, center_y : real, inertia : real) : int32;
+
+// Mass from the shapes again
+[global, bind = typed_gml]
+function box2d_body_update_mass(body : real) : int32;
+
+// Wakes every body that touches this one
+[global, bind = typed_gml]
+function box2d_body_wake_touching(body : real) : int32;
+
+// For debugging, at most 10 characters
+[global, bind = typed_gml]
+function box2d_body_set_name(body : real, name : string) : int32;
+
+// The name
+[global, bind = typed_gml]
+function box2d_body_get_name(body : real) : string;
+
+// A point of the body (from its origin, unrotated) in the world
+[global, bind = typed_gml, type_hint = `Box2DVec2`]
+function box2d_body_to_world(body : real, x : real, y : real) : gmval;
+
+// A world point in the body
+[global, bind = typed_gml, type_hint = `Box2DVec2`]
+function box2d_body_to_local(body : real, x : real, y : real) : gmval;
+
+// Velocity of the body at a world point, pixels / s
+[global, bind = typed_gml, type_hint = `Box2DVec2`]
+function box2d_body_point_velocity(body : real, x : real, y : real) : gmval;
+
+// Box around the shapes of the body
+[global, bind = typed_gml, type_hint = `Box2DRect`]
+function box2d_body_get_bounds(body : real) : gmval;
+
+// Shape handles, f64 each
+[global, bind = typed_gml]
+function box2d_body_read_shapes(body : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Joint handles, f64 each
+[global, bind = typed_gml]
+function box2d_body_read_joints(body : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Contacts of the body that touch now. Contact records are 88 bytes: f64 contact, f64 shape a, f64 shape b, f32 normal x, f32 normal y (from a to b), s32 points, s32 0, then
+// 2 points of f32 x, y, separation, normal impulse, tangent impulse, normal velocity
+[global, bind = typed_gml]
+function box2d_body_read_contacts(body : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Shapes. definition: a number from box2d_shape_def_create, or 0 for the defaults.
+// After changing the geometry of a shape call box2d_body_update_mass
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Keeps a Box2DShapeDef for the shape_create functions. Returns its number, 0 = failed
+[global, bind = typed_gml]
+function box2d_shape_def_create([type_hint = `Box2DShapeDef`] def : gmval) : int32;
+
+// Frees a definition. Shapes made with it are not affected
+[global, bind = typed_gml]
+function box2d_shape_def_destroy(definition : int32) : int32;
+
+// Adds a circle. Positions are from the origin of the body, unrotated. 0 = failed
+[global, bind = typed_gml]
+function box2d_shape_create_circle(body : real, definition : int32, x : real, y : real, radius : real) : real;
+
+// Adds a capsule: a line with round ends
+[global, bind = typed_gml]
+function box2d_shape_create_capsule(body : real, definition : int32, x1 : real, y1 : real, x2 : real, y2 : real, radius : real) : real;
+
+// Adds a box of this size, centred at (x, y). radius > 0 rounds the corners (inside the size)
+[global, bind = typed_gml]
+function box2d_shape_create_box(body : real, definition : int32, width : real, height : real, x : real, y : real, angle : real, radius : real) : real;
+
+// Adds the convex hull of points (f32 x, y each; at most 8 corners). radius > 0 makes it bigger and round
+[global, bind = typed_gml]
+function box2d_shape_create_polygon(body : real, definition : int32, [type_hint = buffer] points : gmval, offset : int32, count : int32, radius : real) : real;
+
+// Adds a line that collides on both sides
+[global, bind = typed_gml]
+function box2d_shape_create_segment(body : real, definition : int32, x1 : real, y1 : real, x2 : real, y2 : real) : real;
+
+// Adds one smooth one-sided segment with the far points of its neighbours. Most games want box2d_chain_create
+[global, bind = typed_gml]
+function box2d_shape_create_chain_segment(body : real, definition : int32, ghost_x1 : real, ghost_y1 : real, x1 : real, y1 : real, x2 : real, y2 : real, ghost_x2 : real, ghost_y2 : real) : real;
+
+// Removes a shape from its body
+[global, bind = typed_gml]
+function box2d_shape_destroy(shape : real, update_mass : bool) : int32;
+
+// Box2DShapeParam value
+[global, bind = typed_gml]
+function box2d_shape_get(shape : real, param : int32) : real;
+
+// Sets a Box2DShapeParam value
+[global, bind = typed_gml]
+function box2d_shape_set(shape : real, param : int32, value : real) : int32;
+
+// All three filter values at once
+[global, bind = typed_gml]
+function box2d_shape_set_filter(shape : real, category : real, mask : real, group : int32) : int32;
+
+// One-way platform: the shape only stops things on the side the normal points to ((0, -1) = from above), also for characters.
+// (0, 0) turns it off. The direction turns with the body
+[global, bind = typed_gml]
+function box2d_shape_set_one_way(shape : real, normal_x : real, normal_y : real) : int32;
+
+// Turns the shape into a circle
+[global, bind = typed_gml]
+function box2d_shape_set_circle(shape : real, x : real, y : real, radius : real) : int32;
+
+// Turns the shape into a capsule
+[global, bind = typed_gml]
+function box2d_shape_set_capsule(shape : real, x1 : real, y1 : real, x2 : real, y2 : real, radius : real) : int32;
+
+// Turns the shape into a box
+[global, bind = typed_gml]
+function box2d_shape_set_box(shape : real, width : real, height : real, x : real, y : real, angle : real, radius : real) : int32;
+
+// Turns the shape into a convex polygon
+[global, bind = typed_gml]
+function box2d_shape_set_polygon(shape : real, [type_hint = buffer] points : gmval, offset : int32, count : int32, radius : real) : int32;
+
+// Turns the shape into a segment
+[global, bind = typed_gml]
+function box2d_shape_set_segment(shape : real, x1 : real, y1 : real, x2 : real, y2 : real) : int32;
+
+// The points of the shape (f32 x, y each, from the origin of the body) and then its radius (f32). Returns the points
+[global, bind = typed_gml]
+function box2d_shape_read_geometry(shape : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// true when a world point is inside
+[global, bind = typed_gml]
+function box2d_shape_test_point(shape : real, x : real, y : real) : bool;
+
+// A ray against this shape only
+[global, bind = typed_gml, type_hint = `Box2DHit`]
+function box2d_shape_cast_ray(shape : real, x1 : real, y1 : real, x2 : real, y2 : real) : gmval;
+
+// The point of the shape closest to a world point
+[global, bind = typed_gml, type_hint = `Box2DVec2`]
+function box2d_shape_closest_point(shape : real, x : real, y : real) : gmval;
+
+// Box around the shape
+[global, bind = typed_gml, type_hint = `Box2DRect`]
+function box2d_shape_get_bounds(shape : real) : gmval;
+
+// Wind on a circle, capsule or polygon, pixels / s. Call it every step
+[global, bind = typed_gml]
+function box2d_shape_apply_wind(shape : real, wind_x : real, wind_y : real, drag : real, lift : real, wake : bool) : int32;
+
+// Contacts of the shape that touch now, as contact records (box2d_body_read_contacts)
+[global, bind = typed_gml]
+function box2d_shape_read_contacts(shape : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Shapes inside this sensor after the last step, as overlap records (box2d_world_overlap_point)
+[global, bind = typed_gml]
+function box2d_shape_read_overlaps(shape : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Distance between two shapes of any body, pixels. 0 = they touch or overlap
+[global, bind = typed_gml]
+function box2d_shape_distance(shape_a : real, shape_b : real) : real;
+
+// One contact (from an event) as a contact record. 0 when it is gone
+[global, bind = typed_gml]
+function box2d_contact_read(contact : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Chains: smooth ground made of one-sided segments
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Smooth terrain without snagging. Points are f32 x, y. List ground from left to right (solid below), and closed loops clockwise on
+// screen (solid inside). Open chains: the first and last points are only guides, so at least 4 points. 0 = failed
+[global, bind = typed_gml]
+function box2d_chain_create(body : real, definition : int32, [type_hint = buffer] points : gmval, offset : int32, count : int32, loop : bool) : real;
+
+// Removes a chain
+[global, bind = typed_gml]
+function box2d_chain_destroy(chain : real) : int32;
+
+// Segments of the chain
+[global, bind = typed_gml]
+function box2d_chain_count(chain : real) : int32;
+
+// Shape handles of the segments, f64 each
+[global, bind = typed_gml]
+function box2d_chain_read_segments(chain : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Surface of one segment, or of all with segment -1
+[global, bind = typed_gml]
+function box2d_chain_set_material(chain : real, segment : int32, friction : real, restitution : real, rolling_resistance : real, tangent_speed : real, material : real) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Joints. Anchors are world points at the moment the joint is made
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Makes any joint from a Box2DJointDef. 0 = failed
+[global, bind = typed_gml]
+function box2d_joint_create_def([type_hint = `Box2DJointDef`] def : gmval) : real;
+
+// Keeps a point of A and a point of B at the distance they have now
+[global, bind = typed_gml]
+function box2d_joint_create_distance(body_a : real, body_b : real, x1 : real, y1 : real, x2 : real, y2 : real) : real;
+
+// A hinge
+[global, bind = typed_gml]
+function box2d_joint_create_revolute(body_a : real, body_b : real, x : real, y : real) : real;
+
+// A slider along a direction in degrees
+[global, bind = typed_gml]
+function box2d_joint_create_prismatic(body_a : real, body_b : real, x : real, y : real, axis : real) : real;
+
+// B is a wheel of A with suspension along a direction in degrees (90 = up)
+[global, bind = typed_gml]
+function box2d_joint_create_wheel(body_a : real, body_b : real, x : real, y : real, axis : real) : real;
+
+// Glues two bodies as they are now
+[global, bind = typed_gml]
+function box2d_joint_create_weld(body_a : real, body_b : real, x : real, y : real) : real;
+
+// Drives B relative to A (Box2DJointParam: VelocityX / Y, AngularVelocity, MaxForceX, MaxTorque, LinearHertz, AngularHertz...)
+[global, bind = typed_gml]
+function box2d_joint_create_motor(body_a : real, body_b : real) : real;
+
+// The two bodies never collide with each other
+[global, bind = typed_gml]
+function box2d_joint_create_filter(body_a : real, body_b : real) : real;
+
+// Destroys a joint and wakes its bodies
+[global, bind = typed_gml]
+function box2d_joint_destroy(joint : real) : int32;
+
+// Box2DJointParam value
+[global, bind = typed_gml]
+function box2d_joint_get(joint : real, param : int32) : real;
+
+// Sets a Box2DJointParam value
+[global, bind = typed_gml]
+function box2d_joint_set(joint : real, param : int32, value : real) : int32;
+
+// Both limits at once, pixels or degrees, and turns the limit on
+[global, bind = typed_gml]
+function box2d_joint_set_limits(joint : real, lower : real, upper : real) : int32;
+
+// Anchor on body A from its origin, and the axis angle
+[global, bind = typed_gml]
+function box2d_joint_set_frame_a(joint : real, x : real, y : real, angle : real) : int32;
+
+// Anchor on body B
+[global, bind = typed_gml]
+function box2d_joint_set_frame_b(joint : real, x : real, y : real, angle : real) : int32;
+
+// Wakes both bodies
+[global, bind = typed_gml]
+function box2d_joint_wake(joint : real) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Characters: a capsule you steer (the character mover of Box2D). Not a body: it collides with the world and pushes bodies, nothing pushes it
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Makes a platform character. 0 = failed
+[global, bind = typed_gml]
+function box2d_character_create(world : real, [type_hint = `Box2DCharacterDef`] def : gmval) : real;
+
+// Destroys it (its world does that too)
+[global, bind = typed_gml]
+function box2d_character_destroy(character : real) : int32;
+
+// One step of walking, falling, steps, slopes and jumping. throttle: -1 left, 1 right. Call it once per fixed step, before the step
+[global, bind = typed_gml]
+function box2d_character_update(character : real, seconds : real, throttle : real) : int32;
+
+// Jumps, or remembers the press for jump_buffer seconds. true when it left the ground now
+[global, bind = typed_gml]
+function box2d_character_jump(character : real) : bool;
+
+// For short hops: multiplies the upward speed, e.g. 0.5 when the button is released
+[global, bind = typed_gml]
+function box2d_character_cut_jump(character : real, factor : real) : int32;
+
+// Falls through one-way platforms for this long
+[global, bind = typed_gml]
+function box2d_character_drop(character : real, seconds : real) : int32;
+
+// Only slides along the world by (dx, dy), without gravity or ground: top-down games. Returns the surfaces it touches
+[global, bind = typed_gml]
+function box2d_character_move(character : real, dx : real, dy : real) : int32;
+
+// Puts it somewhere else
+[global, bind = typed_gml]
+function box2d_character_teleport(character : real, x : real, y : real) : int32;
+
+// Box2DCharacterParam value
+[global, bind = typed_gml]
+function box2d_character_get(character : real, param : int32) : real;
+
+// Sets a Box2DCharacterParam value
+[global, bind = typed_gml]
+function box2d_character_set(character : real, param : int32, value : real) : int32;
+
+// For your own character code: how far a capsule can move, 0 - 1
+[global, bind = typed_gml]
+function box2d_world_cast_mover(world : real, x1 : real, y1 : real, x2 : real, y2 : real, radius : real, dx : real, dy : real, category : real, mask : real) : real;
+
+// For your own character code: the planes a capsule touches. Plane records are 32 bytes: f64 shape, f32 normal x, f32 normal y, f32 offset, f32 point x, f32 point y, s32 user
+[global, bind = typed_gml]
+function box2d_world_collide_mover(world : real, x1 : real, y1 : real, x2 : real, y2 : real, radius : real, category : real, mask : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// The move closest to (dx, dy) that leaves every plane record
+[global, bind = typed_gml, type_hint = `Box2DVec2`]
+function box2d_solve_planes(dx : real, dy : real, [type_hint = buffer] planes : gmval, offset : int32, count : int32) : gmval;
+
+// A velocity without the part that goes into the planes
+[global, bind = typed_gml, type_hint = `Box2DVec2`]
+function box2d_clip_vector(x : real, y : real, [type_hint = buffer] planes : gmval, offset : int32, count : int32) : gmval;
