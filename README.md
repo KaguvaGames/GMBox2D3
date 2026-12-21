@@ -194,6 +194,11 @@ Floating point options are part of the API: without `-ffp-contract=off` ARM buil
 `gmb2_character.cpp` works around a bug of Box2D 3.2.0: `b2World_CollideMover` returns its contact point in the body's
 frame instead of the mover's. Check both when updating Box2D.
 
+## Support
+
+GMBox2D3 is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licences
 
 GMBox2D3: free to use, also in games you sell. Your game's credits must say "Uses GMBox2D3 by Kaguva Games". See [LICENSE](LICENSE).
