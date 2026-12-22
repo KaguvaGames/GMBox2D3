@@ -19,12 +19,16 @@ Windows, macOS, Linux, Android, iOS and HTML5 (the same C++ compiled to WebAssem
 | Windows x64 | yes (MSVC 2022, no warnings) | autotest **PASS**, 470 checks, Windows PC, runtime 2024.14.4.268 |
 | macOS (x86_64 + arm64) | yes (strict warnings, none) | autotest **PASS**, 470 checks, Mac mini M1, runtime 2024.14.4.268 |
 | HTML5 | yes (WebAssembly, 187 KB gzipped) | autotest **PASS**, 470 checks, in headless Edge (Firefox and Safari not tried) |
-| Android (arm64-v8a, armeabi-v7a, x86_64) | yes (NDK r27c, 16 KB page aligned) | autotest **PASS**, 470 checks, Android 15 emulator (arm64-v8a); armeabi-v7a, x86_64 and real phones not tried |
-| iOS (device + simulator) | yes (xcframework) | the demo app builds and links for the simulator; **not run** (the iOS 27 simulator refuses games of GameMaker 2024.14) |
+| Android (arm64-v8a, armeabi-v7a, x86_64) | yes (NDK r27c, 16 KB page aligned) | autotest **PASS**, 470 checks, Android 15 emulator (arm64-v8a) |
+| Pixel 9 (real phone, Android 17) | the Android build | autotest **PASS**, 470 checks, both hashes match (2026-12-22) |
+| iOS (device + simulator) | yes (xcframework) | not run in the simulator (the iOS 27 simulator refuses games of GameMaker 2024.14) |
+| iPhone 13 (real phone) | the iOS build | autotest **PASS**, 470 checks (2026-12-12) |
 | Linux x64 | yes (clang, no warnings; Ubuntu 22.04 or newer, glibc 2.34) | autotest **PASS**, 470 checks, Ubuntu 24.04 in a virtual machine, runtime 2024.14.4.268 |
 
 The two hashes of whole simulations in the autotest are the same on Windows (AVX2), macOS (NEON), Linux, Android
-(arm64) and HTML5 (WebAssembly SIMD). iOS should match too, but nobody has checked.
+(arm64: emulator and Pixel 9) and HTML5 (WebAssembly SIMD). The iPhone run passed, but its hashes were not recorded.
+
+Never tried: armeabi-v7a and x86_64 Android devices, Firefox and Safari.
 
 HTML5 needs WebAssembly SIMD: Chrome and Edge 91, Firefox 89, Safari 16.4 or newer. The project must use WebGL
 (`WebGL: Required` in the HTML5 options), as any GameMaker web game should.
