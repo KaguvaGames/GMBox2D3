@@ -12,6 +12,20 @@ Windows, macOS, Linux, Android, iOS and HTML5 (the same C++ compiled to WebAssem
 - Fixed steps with interpolation: the game plays the same at 30, 60 or 120 fps.
 - The same results bit for bit on every platform tested so far; snapshots (rollback, undo, saves), recordings and replays.
 
+## When to use it
+
+**A good choice for:**
+
+- 2D games with hundreds of moving bodies: 1,500 tumbling boxes took 3.4 ms a frame, against 32.7 ms built in, on our Windows PC.
+- Physics that must save, load, rewind or replay, such as undo, replays and rollback online play.
+- Platform games that need slopes, steps, moving platforms and one-way platforms together with physics.
+
+**Better with something else:**
+
+- A few physics objects: GameMaker's built-in physics is enough, and you set it up in the object editor without an extension.
+- Simple platform or top-down movement: place_meeting or move_and_collide does it with no physics engine.
+- A finished game tuned with the built-in physics: bodies move and rest a little differently here, so you would tune it again.
+
 ## Status
 
 | Platform | Built | Verified |
