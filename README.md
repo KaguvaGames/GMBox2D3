@@ -1,5 +1,7 @@
 # GMBox2D3
 
+![9,200 balls that fell into a picture, in the demo](docs/pour.jpg)
+
 [Box2D v3](https://github.com/erincatto/box2d) (3.2.0) for GameMaker. Every function starts with `box2d_`. One API on
 Windows, macOS, Linux, Android, iOS and HTML5 (the same C++ compiled to WebAssembly).
 
@@ -182,8 +184,12 @@ Every function is described in [docs/extgen_docs.js](docs/extgen_docs.js) and, w
 
 ## Demo
 
-[source/GMBox2D3_gml/GMBox2D3.yyp](source/GMBox2D3_gml/GMBox2D3.yyp): stacking (up to 1,830 boxes), ragdolls, a car on
-chain terrain with a bridge, chains and a wrecking ball, a platformer, the self-test, and the benchmark. Keys 1 to 7.
+[source/GMBox2D3_gml/GMBox2D3.yyp](source/GMBox2D3_gml/GMBox2D3.yyp): the showcase (page 8, opens first), stacking (up to 1,830 boxes), ragdolls, a car on
+chain terrain with a bridge, chains and a wrecking ball, a platformer, the self-test, and the benchmark. Keys 1 to 8.
+
+**The same pour, twice:** 9,200 balls fall through three mixers and pile up. Then the same pour runs again, and every ball has the colour of the
+place where it ended the first time: the pile becomes a picture. It works because a world gives the same results every time, bit for bit.
+`GMBOX2D3_SHOW=1` saves it as pictures, 30 for each second, in the folder `show` of the save folder.
 
 `GMBOX2D3_AUTOTEST=1`, the argument `-autotest`, or `?autotest=1` in a browser runs the self-test, every scene and the
 benchmark, writes `gmbox2d3_autotest_log.txt` and pictures to the save folder, and quits. The log ends with

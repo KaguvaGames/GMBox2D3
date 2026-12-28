@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from demo_templates import *
 
 # event file -> (number, type)
-EV = {"Create_0": (0, 0), "Step_0": (0, 3), "Step_2": (2, 3), "Draw_0": (0, 8), "Draw_64": (64, 8)}
+EV = {"Create_0": (0, 0), "Step_0": (0, 3), "Step_2": (2, 3), "Draw_0": (0, 8), "Draw_64": (64, 8), "Draw_75": (75, 8)}
 OBJECTS = {"obj_b2_app": None, "obj_b2_box": "spr_b2_box", "obj_b2_builtin": "spr_b2_box"}
 for name, sprite in OBJECTS.items():
     d = os.path.join(G, 'objects', name); os.makedirs(d, exist_ok=True)
@@ -33,7 +33,19 @@ def ball(d, s):
     d.rectangle((31 * s, 4 * s, 33 * s, 32 * s), fill=(170, 170, 170, 255))
 
 
-SPRITES = {"spr_b2_box": art(32, box), "spr_b2_ball": art(64, ball)}
+def bead():
+    im = Image.new('RGBA', (64, 64)); p = im.load()
+    for y in range(64):
+        for x in range(64):
+            r = (((x - 31.5) ** 2 + (y - 31.5) ** 2) ** 0.5) / 31
+            v = int(255 * (1 - 0.42 * min(1, r) ** 3))
+            p[x, y] = (v, v, v, int(255 * max(0, min(1, (1.0 - r) * 14))))
+    return im
+
+
+# spr_b2_picture: what the balls of the first page become (tools/make_pour_picture.py draws it)
+SPRITES = {"spr_b2_box": art(32, box), "spr_b2_ball": art(64, ball), "spr_b2_bead": bead(),
+           "spr_b2_picture": Image.open(os.path.join(ROOT, 'tools', 'pour_picture.png')).convert('RGBA').resize((256, 256), Image.LANCZOS)}
 for name, im in SPRITES.items():
     d = os.path.join(G, 'sprites', name)
     shutil.rmtree(d, ignore_errors=True)
@@ -42,7 +54,7 @@ for name, im in SPRITES.items():
     im.save(os.path.join(d, frame + '.png')); im.save(os.path.join(d, 'layers', frame, layer + '.png'))
     write(os.path.join(d, name + '.yy'), sprite_yy(name, im.size[0], frame, layer, key))
 
-SCRIPTS = ["scr_b2_demo", "scr_b2_scenes", "scr_b2_tests", "scr_b2_bench"]
+SCRIPTS = ["scr_b2_demo", "scr_b2_scenes", "scr_b2_show", "scr_b2_tests", "scr_b2_bench"]
 for s in SCRIPTS:
     write(os.path.join(G, 'scripts', s, s + '.yy'), script_yy(s))
 write(os.path.join(G, 'rooms', 'rm_b2_demo', 'rm_b2_demo.yy'), room_yy('rm_b2_demo', ['obj_b2_app']))

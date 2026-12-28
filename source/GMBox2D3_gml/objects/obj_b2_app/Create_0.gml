@@ -1,7 +1,9 @@
 /// The demo's controller: picks a scene, updates its world in fixed steps, draws it, and runs the autotest
 scene_list = [SceneStack, SceneRagdoll, SceneCar, SceneChains, ScenePlatformer];
-page_names = ["1 Stacking", "2 Ragdolls", "3 Car", "4 Chains", "5 Platformer", "6 Tests", "7 Benchmark"];
+page_names = ["1 Stacking", "2 Ragdolls", "3 Car", "4 Chains", "5 Platformer", "6 Tests", "7 Benchmark", "8 Pour"];
 page = -1;
+show = os_browser == browser_not_a_browser ? environment_get_variable("GMBOX2D3_SHOW") : ""; // the film of page 8: pictures in the folder show
+film_frames = 0;
 scene = undefined;
 bench = undefined;
 tests = undefined;
@@ -25,6 +27,7 @@ open_page = function(_page)
     bench = undefined;
     page = _page;
     if (_page < array_length(scene_list)) { var _make = scene_list[_page]; scene = new _make(); }
+    else if (_page == 7) { scene = new ScenePour(); scene.quick = autotest; }
     else if (_page == 5) { if (tests == undefined) tests = b2_tests_run(); }
     else { bench = new B2Bench(autotest && os_browser == browser_not_a_browser ? 3 : 2); bench.shoot = autotest; }
 };
@@ -37,10 +40,11 @@ for (var _i = 0; _i <= parameter_count(); _i++) if (string_pos("autotest", param
 if (os_browser == browser_not_a_browser && file_exists("gmbox2d3_run_autotest.txt")) autotest = true;
 auto_page = -1;
 auto_frame = 0;
-auto_order = [5, 0, 1, 2, 3, 4, 6];
+auto_order = [5, 0, 1, 2, 3, 4, 7, 6];
 auto_failed = 0;
 random_set_seed(1);
-if (!autotest) open_page(0);
+if (show != "") surface_resize(application_surface, 1920, 1080);
+if (!autotest) open_page(7);
 bench_lines = [];
 var _w = box2d_world_create(0, 0, 32);
 simd = box2d_world_get(_w, Box2DWorldParam.Simd);

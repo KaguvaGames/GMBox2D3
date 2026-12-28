@@ -1,10 +1,11 @@
+if (show != "") exit;
 display_set_gui_size(DEMO_W, DEMO_H);
 // page buttons
 for (var _i = 0; _i < array_length(page_names); _i++)
 {
-    var _x = _i * DEMO_W / 7;
+    var _x = _i * DEMO_W / 8;
     draw_set_color(_i == page ? #2f6f8f : #26313d);
-    draw_rectangle(_x + 2, 4, _x + DEMO_W / 7 - 3, 40, false);
+    draw_rectangle(_x + 2, 4, _x + DEMO_W / 8 - 3, 40, false);
     demo_text(_x + 14, 13, page_names[_i]);
 }
 if (scene != undefined)
