@@ -220,11 +220,11 @@ frame instead of the mover's. Check both when updating Box2D.
 
 ## Support
 
-GMBox2D3 is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMBox2D3 is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licences
 
-GMBox2D3: free to use, also in games you sell. Your game's credits must say "Uses GMBox2D3 by Kaguva Games". See [LICENSE](LICENSE).
+GMBox2D3: free to use, also in games you sell. Your game's credits must say "Uses GMBox2D3 by Kaguva". See [LICENSE](LICENSE).
 Box2D: MIT, Copyright (c) 2022 Erin Catto. See [LICENSE](LICENSE): a game that ships the extension must
 include Box2D's notice.
