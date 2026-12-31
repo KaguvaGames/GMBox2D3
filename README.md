@@ -77,7 +77,7 @@ How it was measured: GameMaker runs its physics between the Step and End Step ev
 and subtracts the same gap for the same instances without physics. GMBox2D3 is the time of `box2d_world_step` plus
 `box2d_world_sync`. "Pyramid" is a standing stack; "mixer" is a box full of loose boxes whose gravity turns, so nothing
 rests. GMBox2D3 uses 4 sub-steps, GameMaker its default iterations. These are VM builds; YYC was not measured. Run it
-yourself: page 7 of the demo.
+yourself: the page Speed of the demo.
 
 More workers only pay off in big scenes: at about 500 boxes they gain little, and one run was slower with 4 than with 1.
 
@@ -184,8 +184,23 @@ Every function is described in [docs/extgen_docs.js](docs/extgen_docs.js) and, w
 
 ## Demo
 
-[source/GMBox2D3_gml/GMBox2D3.yyp](source/GMBox2D3_gml/GMBox2D3.yyp): the showcase (page 8, opens first), stacking (up to 1,830 boxes), ragdolls, a car on
-chain terrain with a bridge, chains and a wrecking ball, a platformer, the self-test, and the benchmark. Keys 1 to 8.
+[source/GMBox2D3_gml/GMBox2D3.yyp](source/GMBox2D3_gml/GMBox2D3.yyp): thirteen pages, with the buttons at the top, the keys 1 to 9 and 0, or Tab for the next one.
+Every scene can be played with a mouse, a finger or the keyboard.
+
+- **Wreck**: a wrecking ball on a chain and a brick house. Sparks come from the hit events.
+- **3,000**: 3,000 bodies in a turning drum (900 on phones and in browsers), drawn with one vertex buffer.
+- **Ragdolls**: they fall through pegs that light up when they are touched (contact events).
+- **Car**: wheel joints with springs, hills made of one chain shape, a bridge of hinged planks.
+- **Joints**: small machines, one for each kind of joint.
+- **Jelly**: soft bodies made of small pieces with springs between them.
+- **Undo**: an explosion, and time that runs back with a snapshot for every step.
+- **Rays**: three lamps whose light is made of 2,700 ray casts a frame.
+- **Wind**: ribbons and leaves in gusts.
+- **Hero**: the platform character with steps, slopes, one-way platforms, moving platforms and coins.
+- **Pour**: below. **Tests** and **Speed**: the self-test and the benchmark.
+
+The scenes are drawn by `scr_b2_look`: one quad for each body from `box2d_world_read_quads`, and shaders for the material, the shadows and the light.
+`GMBOX2D3_FILM=wreck+rays` plays scenes by themselves, one step for each picture, and saves every picture; `-q` after a name saves every 30th. `GMBOX2D3_LIVE=drum` plays a scene for 15 seconds as in the game and writes its real speed to `gmbox2d3_live.txt`.
 
 **The same pour, twice:** 9,200 balls fall through three mixers and pile up. Then the same pour runs again, and every ball has the colour of the
 place where it ended the first time: the pile becomes a picture. It works because a world gives the same results every time, bit for bit.

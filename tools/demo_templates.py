@@ -227,6 +227,17 @@ T_SPRITE = r'''{
 }'''
 
 
+T_SHADER = r'''{
+  "$GMShader":"",
+  "%%Name":"%s",
+  "name":"%s",
+  "parent":{"name":"Shaders","path":"folders/Demo/Shaders.yy",},
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}'''
+
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'w', encoding='utf-8', newline='\n').write(text)
@@ -241,6 +252,10 @@ def script_yy(name):
     return T_SCRIPT % (name, name)
 
 
+def shader_yy(name):
+    return T_SHADER % (name, name)
+
+
 def room_yy(name, objects):
     names = ['inst_%s_%d' % (name.upper(), i) for i in range(len(objects))]
     order = '\n'.join('    {"name":"%s","path":"rooms/%s/%s.yy",},' % (n, name, name) for n in names)
@@ -250,7 +265,7 @@ def room_yy(name, objects):
 
 def project_yy(name, resources, rooms):
     folders = [("ExtensionCore", "folders/ExtensionCore.yy"), (name, "folders/%s.yy" % name), ("Demo", "folders/Demo.yy"), ("Objects", "folders/Demo/Objects.yy"),
-               ("Rooms", "folders/Demo/Rooms.yy"), ("Scripts", "folders/Demo/Scripts.yy"), ("Sprites", "folders/Demo/Sprites.yy")]
+               ("Rooms", "folders/Demo/Rooms.yy"), ("Scripts", "folders/Demo/Scripts.yy"), ("Shaders", "folders/Demo/Shaders.yy"), ("Sprites", "folders/Demo/Sprites.yy")]
     text = T_PROJECT.replace('GMRecast', name) % (
         '\n'.join('    {"$GMFolder":"","%%Name":"%s","folderPath":"%s","name":"%s","resourceType":"GMFolder","resourceVersion":"2.0",},' % (n, p, n) for n, p in folders), '',
         '\n'.join('    {"id":{"name":"%s","path":"%s",},},' % r for r in resources),

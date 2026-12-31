@@ -54,13 +54,16 @@ for name, im in SPRITES.items():
     im.save(os.path.join(d, frame + '.png')); im.save(os.path.join(d, 'layers', frame, layer + '.png'))
     write(os.path.join(d, name + '.yy'), sprite_yy(name, im.size[0], frame, layer, key))
 
-SCRIPTS = ["scr_b2_demo", "scr_b2_scenes", "scr_b2_show", "scr_b2_tests", "scr_b2_bench"]
+SCRIPTS = ["scr_b2_demo", "scr_b2_look", "scr_b2_walls", "scr_b2_scenes", "scr_b2_show", "scr_b2_tests", "scr_b2_bench"]
+SHADERS = ["shd_b2_body", "shd_b2_block", "shd_b2_march", "shd_b2_blur", "shd_b2_wall", "shd_b2_final"]
+for s in SHADERS:
+    write(os.path.join(G, 'shaders', s, s + '.yy'), shader_yy(s))
 for s in SCRIPTS:
     write(os.path.join(G, 'scripts', s, s + '.yy'), script_yy(s))
 write(os.path.join(G, 'rooms', 'rm_b2_demo', 'rm_b2_demo.yy'), room_yy('rm_b2_demo', ['obj_b2_app']))
 
 res = [("ExtensionCore", "extensions/ExtensionCore/ExtensionCore.yy"), ("GMBox2D3", "extensions/GMBox2D3/GMBox2D3.yy")]
 res += [(s, f"scripts/{s}/{s}.yy") for s in ["ExtensionCore_api", "ExtensionCore_exports", "GMBox2D3_API", "GMBox2D3_Tools"] + SCRIPTS]
-res += [(o, f"objects/{o}/{o}.yy") for o in OBJECTS] + [(s, f"sprites/{s}/{s}.yy") for s in SPRITES] + [("rm_b2_demo", "rooms/rm_b2_demo/rm_b2_demo.yy")]
+res += [(o, f"objects/{o}/{o}.yy") for o in OBJECTS] + [(s, f"sprites/{s}/{s}.yy") for s in SPRITES] + [(s, f"shaders/{s}/{s}.yy") for s in SHADERS] + [("rm_b2_demo", "rooms/rm_b2_demo/rm_b2_demo.yy")]
 write(os.path.join(G, 'GMBox2D3.yyp'), project_yy('GMBox2D3', res, ['rm_b2_demo']))
 print('ok', len(res), 'resources')

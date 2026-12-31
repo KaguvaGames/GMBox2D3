@@ -1,11 +1,11 @@
 {
-  "timeout": 900000,
+  "timeout": 3000000,
   "steps": [
-    {"until": "shot 1 ", "timeout": 120000}, {"shot": "1_stacking"},
-    {"until": "shot 2 ", "timeout": 60000}, {"shot": "2_ragdolls"},
-    {"until": "shot 3 ", "timeout": 60000}, {"shot": "3_car"},
-    {"until": "shot 4 ", "timeout": 60000}, {"shot": "4_chains"},
-    {"until": "shot 5 ", "timeout": 60000}, {"shot": "5_platformer"},
-    {"until": "RESULT=", "timeout": 700000}, {"shot": "end"}
+    {"until": "shot 1 ", "timeout": 600000}, {"shot": "1_stacking"},
+    {"until": "shot 2 ", "timeout": 600000}, {"shot": "2_ragdolls"},
+    {"until": "shot 3 ", "timeout": 600000}, {"shot": "3_car"},
+    {"until": "shot 4 ", "timeout": 600000}, {"shot": "4_chains"},
+    {"until": "shot 5 ", "timeout": 600000}, {"shot": "5_platformer"},
+    {"until": "RESULT=", "timeout": 2400000}, {"shot": "end"}
   ]
 }

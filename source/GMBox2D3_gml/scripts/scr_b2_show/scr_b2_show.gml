@@ -1,4 +1,4 @@
-// Page 8: thousands of balls pour into a box, twice. The first time nobody knows where a ball will end. The second time every ball already has
+// The page Pour: thousands of balls pour into a box, twice. The first time nobody knows where a ball will end. The second time every ball already has
 // the colour of the place where it ended the first time, and the pile becomes a picture. It works because a GMBox2D3 world does exactly the
 // same every time, on every device: the same balls, in the same order, with the same steps.
 
@@ -10,7 +10,10 @@ function ScenePour() : DemoScene() constructor
     help = "Click: explosion    R: again";
     own_steps = true;     // the controller leaves the steps to this scene
     quick = false;        // true: as many steps in a frame as fit in 30 ms (tests)
-    film = obj_b2_app.show != "";
+    film = obj_b2_app.show != "" || obj_b2_app.film_name == "pour";
+    frame = 0;            // for GMBOX2D3_FILM=pour
+    film_from = 90;
+    film_length = 930;
     small = os_browser != browser_not_a_browser || os_type == os_android || os_type == os_ios;
     size = small ? 8.4 : 5.35;
     count = small ? 3700 : 9200;
