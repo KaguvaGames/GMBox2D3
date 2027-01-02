@@ -1,6 +1,3 @@
-#ifdef GL_OES_standard_derivatives
-#extension GL_OES_standard_derivatives : enable
-#endif
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -12,6 +9,7 @@ varying vec2 v_local;
 varying vec2 v_half;
 varying vec3 v_color;
 varying vec2 v_kind;
+varying vec2 v_turn;
 // distance to the edge of a rounded box (below 0: inside), and the way out
 vec3 edge(vec2 p, vec2 h, float r)
 {
@@ -26,6 +24,7 @@ uniform vec4 u_lamp[3];      // x, y, height above the picture, power
 uniform vec3 u_tone[3];      // colour of each lamp
 uniform float u_lift;
 uniform vec3 u_dark;         // the light that is everywhere
+uniform float u_pixel;       // size of a pixel in the world
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p)
 {
@@ -35,14 +34,16 @@ float noise(vec2 p)
 }
 void main()
 {
-    float low = min(v_half.x, v_half.y), m = v_kind.x;
+    float low = min(v_half.x, v_half.y), m = floor(v_kind.x + 0.5); // rounded: some graphics give 2.9999 between corners that all say 3
     bool fill = v_half.x < 0.01;
     vec3 e = fill ? vec3(-100.0, 0.0, 0.0) : edge(v_local, v_half, v_kind.y * low);
-    vec2 px = dFdx(v_place), py = dFdy(v_place);
-    float pixel = max(abs(px.x), 0.0001), cover = clamp(0.5 - e.x / pixel, 0.0, 1.0);
+    float pixel = max(u_pixel, 0.0001), cover = clamp(0.5 - e.x / pixel, 0.0, 1.0);
     if (cover <= 0.0) discard;
-    // which way the body is turned: how its own coordinates change along the world's
-    vec2 dx = dFdx(v_local) / px.x, dy = dFdy(v_local) / py.y;
+    // which way the body is turned: how its own coordinates change along the world's. Without dFdx, which the Android emulator refuses in
+    // GameMaker: v_turn is mixed between the corners, and how far it is from the same product made here is the cosine and sine
+    vec2 turn = v_turn - vec2(dot(v_place, v_local), v_place.y * v_local.x - v_place.x * v_local.y);
+    turn /= max(length(turn), 0.0001);
+    vec2 dx = vec2(turn.x, -turn.y), dy = turn.yx;
     bool ball = v_kind.y > 0.99 && abs(v_half.x - v_half.y) < 0.6;
     float width = ball ? low : min(low * (v_kind.y > 0.99 ? 1.0 : 0.62), 11.0), t = clamp(1.0 + e.x / width, 0.0, 1.0);
     vec2 lean = fill ? vec2(0.0) : vec2(dot(dx, e.yz), dot(dy, e.yz)) * (ball ? t : t * t * 0.86);

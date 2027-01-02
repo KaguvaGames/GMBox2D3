@@ -7,7 +7,7 @@ function b2_tests_run()
     global.b2t = { passed: 0, failed: 0, lines: [], part: "" };
     var _parts = [["general", b2t_general], ["worlds", b2t_worlds], ["bodies", b2t_bodies], ["shapes", b2t_shapes], ["chains", b2t_chains],
         ["events", b2t_events], ["queries", b2t_queries], ["joints", b2t_joints], ["character", b2t_character], ["mover pieces", b2t_mover],
-        ["drawing", b2t_drawing], ["snapshots", b2t_snapshots], ["recordings", b2t_recordings], ["helpers", b2t_helpers], ["repeatable", b2t_repeatable]];
+        ["drawing", b2t_drawing], ["snapshots", b2t_snapshots], ["recordings", b2t_recordings], ["helpers", b2t_helpers], ["repeatable", b2t_repeatable], ["shaders", b2t_shaders]];
     for (var _i = 0; _i < array_length(_parts); _i++)
     {
         global.b2t.part = _parts[_i][0];
@@ -39,6 +39,13 @@ function b2t_code(_code, _expected, _what) { return b2t_ok(_code == _expected, $
 function b2t_world() { return box2d_world_create(0, 320, 32); }
 function b2t_ground(_w, _def = 0) { var _g = box2d_body_create(_w, Box2DBodyType.Static, 0, 400, 0); box2d_shape_create_box(_g, _def, 4000, 40, 0, 20, 0, 0); return _g; }
 function b2t_steps(_w, _n) { repeat (_n) box2d_world_step(_w, 1 / 60, 4); }
+
+/// A phone's graphics driver can refuse what a computer's takes: the picture is then wrong without any other error
+function b2t_shaders()
+{
+    var _list = [shd_b2_block, shd_b2_blur, shd_b2_body, shd_b2_final, shd_b2_march, shd_b2_wall];
+    for (var _i = 0; _i < array_length(_list); _i++) b2t_ok(shader_is_compiled(_list[_i]), "the shader " + string(_list[_i]) + " compiles");
+}
 
 function b2t_general()
 {

@@ -32,14 +32,16 @@ Windows, macOS, Linux, Android, iOS and HTML5 (the same C++ compiled to WebAssem
 
 | Platform | Built | Verified |
 |---|---|---|
-| Windows x64 | yes (MSVC 2022, no warnings) | autotest **PASS**, 470 checks, Windows PC, runtime 2024.14.4.268 |
-| macOS (x86_64 + arm64) | yes (strict warnings, none) | autotest **PASS**, 470 checks, Mac mini M1, runtime 2024.14.4.268 |
-| HTML5 | yes (WebAssembly, 187 KB gzipped) | autotest **PASS**, 470 checks, in headless Edge (Firefox and Safari not tried) |
-| Android (arm64-v8a, armeabi-v7a, x86_64) | yes (NDK r27c, 16 KB page aligned) | autotest **PASS**, 470 checks, Android 15 emulator (arm64-v8a) |
+| Windows x64 | yes (MSVC 2022, no warnings) | autotest **PASS**, 476 checks, Windows 11 laptop, runtime 2024.14.4.268 (2027-01-01) |
+| macOS (x86_64 + arm64) | yes (strict warnings, none) | autotest **PASS**, 476 checks, Mac mini M1, runtime 2024.14.4.268 (2027-01-01) |
+| HTML5 | yes (WebAssembly, 187 KB gzipped) | autotest **PASS**, 476 checks, in headless Edge (Firefox and Safari not tried) (2027-01-01) |
+| Android (arm64-v8a, armeabi-v7a, x86_64) | yes (NDK r27c, 16 KB page aligned) | autotest **PASS**, 476 checks, Android 15 emulator (arm64-v8a) (2027-01-01) |
 | Pixel 9 (real phone, Android 17) | the Android build | autotest **PASS**, 470 checks, both hashes match (2026-12-22) |
 | iOS (device + simulator) | yes (xcframework) | not run in the simulator (the iOS 27 simulator refuses games of GameMaker 2024.14) |
 | iPhone 13 (real phone) | the iOS build | autotest **PASS**, 470 checks (2026-12-12) |
 | Linux x64 | yes (clang, no warnings; Ubuntu 22.04 or newer, glibc 2.34) | autotest **PASS**, 470 checks, Ubuntu 24.04 in a virtual machine, runtime 2024.14.4.268 |
+
+The 6 newest checks are that every shader of the demo compiles. Linux, the Pixel 9 and the iPhone 13 ran before they were added.
 
 The two hashes of whole simulations in the autotest are the same on Windows (AVX2), macOS (NEON), Linux, Android
 (arm64: emulator and Pixel 9) and HTML5 (WebAssembly SIMD). The iPhone run passed, but its hashes were not recorded.

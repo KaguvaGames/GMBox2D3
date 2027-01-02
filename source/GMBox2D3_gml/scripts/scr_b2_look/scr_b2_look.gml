@@ -246,6 +246,7 @@ function Look() constructor
         __lamps(shd_b2_body, false);
         shader_set_uniform_f(shader_get_uniform(shd_b2_body, "u_lift"), lift);
         shader_set_uniform_f(shader_get_uniform(shd_b2_body, "u_view"), x, y, 1 / wide, 1 / _tall);
+        shader_set_uniform_f(shader_get_uniform(shd_b2_body, "u_pixel"), wide / _w);
         texture_set_stage(shader_get_sampler_index(shd_b2_body, "u_light"), surface_get_texture(pictures[2]));
         if (_v != -1) vertex_submit(_v, pr_trianglelist, -1);
         if (_f != -1) vertex_submit(_f, pr_trianglelist, -1);
